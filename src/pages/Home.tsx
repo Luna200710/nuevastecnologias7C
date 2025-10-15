@@ -1,54 +1,13 @@
 import { type FC, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
-import { VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY } from '../config';
-
-const styles = {
-  buttons: {
-    display: 'flex',
-    gap: '1rem',
-    margin: '1rem 0',
-  },
-  display: {
-    padding: '1rem',
-    border: '1px solid #ccc',
-    borderRadius: '8px',
-    margin: '1rem 0',
-    backgroundColor: '#f5f5f5',
-  },
-  language: {
-    display: 'block',
-    marginTop: '0.5rem',
-    color: '#666',
-    fontStyle: 'italic',
-  },
-} as const;
 const Home: FC = () => {
   const navigate = useNavigate();
-  const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [excuse, setExcuse] = useState('');
-  const [language, setLanguage] = useState('en');
-
-  const fetchExcuse = async (lang: 'en' | 'es') => {
-    try {
-      const response = await fetch(`${VITE_SUPABASE_URL}/functions/v1/excuse-generator`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${VITE_SUPABASE_ANON_KEY}`
-        },
-        body: JSON.stringify({ language: lang }),
-        credentials: "include",
-      });
-      const data = await response.json();
-      setExcuse(data.excuse);
-      setLanguage(lang);
-    } catch (error) {
-      console.error('Error fetching excuse:', error);
-      setExcuse('Failed to fetch excuse');
-    }
-  };
+  // Calculator state
+  const [leftOperand, setLeftOperand] = useState<string>('');
+  const [rightOperand, setRightOperand] = useState<string>('');
+  const [result, setResult] = useState<string>('');
 
   useEffect(() => {
     // Check for current session
@@ -67,23 +26,17 @@ const Home: FC = () => {
         return;
       }
       
-      // Session exists, get user data
-      setUser(data.session.user);
       setLoading(false);
     };
     
     checkSession();
     
     // Set up auth state listener
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (event === 'SIGNED_OUT') {
-          navigate('/login');
-        } else if (session) {
-          setUser(session.user);
-        }
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        navigate('/login');
       }
-    );
+    });
     
     return () => {
       // Clean up the subscription
@@ -104,40 +57,91 @@ const Home: FC = () => {
     }
   };
 
+  // Calculator helpers
+  const parseNumber = (value: string): number => {
+    const parsed = Number(value.replace(',', '.'));
+    return Number.isFinite(parsed) ? parsed : NaN;
+  };
+
+  const calculate = (op: '+' | '-' | '*' | '/') => {
+    const a = parseNumber(leftOperand);
+    const b = parseNumber(rightOperand);
+
+    if (Number.isNaN(a) || Number.isNaN(b)) {
+      setResult('Please enter valid numbers');
+      return;
+    }
+
+    if (op === '/' && b === 0) {
+      setResult('Cannot divide by zero');
+      return;
+    }
+
+    let value: number;
+    switch (op) {
+      case '+':
+        value = a + b; break;
+      case '-':
+        value = a - b; break;
+      case '*':
+        value = a * b; break;
+      case '/':
+        value = a / b; break;
+      default:
+        value = NaN;
+    }
+    setResult(String(value));
+  };
+
   if (loading) {
     return <div className="container">Loading...</div>;
   }
 
   return (
     <div className="container">
-      <h1>Excuse Me!</h1>
-      <img 
-        className="inner-container"
-        src="https://pnctschmbeqswueglzaz.supabase.co/storage/v1/object/public/assets/oops.png"
-        alt="A cute raccoon peeking out from behind a trash can, with a surprised expression"
-      />
-      
-      {user && (
-        <div className="user-info">
-          <p>Logged in as: {user.email}</p>
-          {user.user_metadata?.full_name && (
-            <p>Name: {user.user_metadata.full_name}</p>
+      {/* Simple Calculator Only */}
+      <h1 style={{ fontSize: '1.8rem', marginBottom: '1rem', textAlign: 'center' }}>Calculator</h1>
+      <div className="container">
+        <div style={{ display: 'grid', gap: '0.75rem' }}>
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="First number"
+            value={leftOperand}
+            onChange={(e) => setLeftOperand(e.target.value)}
+          />
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="Second number"
+            value={rightOperand}
+            onChange={(e) => setRightOperand(e.target.value)}
+          />
+
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => calculate('+')}>Sumar (+)</button>
+            <button type="button" onClick={() => calculate('-')}>Restar (-)</button>
+            <button type="button" onClick={() => calculate('*')}>Multiplicar (×)</button>
+            <button type="button" onClick={() => calculate('/')}>Dividir (÷)</button>
+          </div>
+
+          {result !== '' && (
+            <input
+              type="text"
+              readOnly
+              value={`Resultado: ${result}`}
+              style={{
+                backgroundColor: '#ffffff',
+                color: '#333',
+                border: '1px solid #ddd',
+                borderRadius: 4,
+                padding: '0.75rem'
+              }}
+            />
           )}
         </div>
-      )}
-      
-      <div style={styles.buttons}>
-        <button onClick={() => fetchExcuse('en')}>Get English Excuse</button>
-        <button onClick={() => fetchExcuse('es')}>Get Spanish Excuse</button>
+        <button onClick={handleLogout} style={{ marginTop: '1rem' }}>Logout</button>
       </div>
-      {excuse && (
-        <div style={styles.display}>
-          <p>{excuse}</p>
-          <small style={styles.language}>Language: {language === 'en' ? 'English' : 'Spanish'}</small>
-        </div>
-      )}
-      
-      <button onClick={handleLogout}>Logout</button>
     </div>
   );
 };
